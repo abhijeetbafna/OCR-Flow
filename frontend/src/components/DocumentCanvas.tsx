@@ -12,6 +12,7 @@ interface DocumentCanvasProps {
   containerRef?: React.RefObject<HTMLDivElement>;
   onSelectRegion: (regionId: string | null) => void;
   onUpdateRegionText: (regionId: string, newText: string) => void;
+  onMoveRegion: (regionId: string, x: number, y: number) => void;
   onCreateRegionAt: (x: number, y: number) => void;
 }
 
@@ -41,10 +42,20 @@ export function DocumentCanvas({
   containerRef,
   onSelectRegion,
   onUpdateRegionText,
+  onMoveRegion,
   onCreateRegionAt,
 }: DocumentCanvasProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftText, setDraftText] = useState<string>("");
+  const [dragState, setDragState] = useState<{
+    regionId: string;
+    startMouseX: number;
+    startMouseY: number;
+    origX: number;
+    origY: number;
+    curX: number;
+    curY: number;
+  } | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -53,6 +64,32 @@ export function DocumentCanvas({
       inputRef.current.select();
     }
   }, [editingId]);
+
+  useEffect(() => {
+    if (!dragState) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const dx = Math.round((e.clientX - dragState.startMouseX) / zoom);
+      const dy = Math.round((e.clientY - dragState.startMouseY) / zoom);
+      const nextX = Math.max(0, Math.min(page.width - 10, dragState.origX + dx));
+      const nextY = Math.max(0, Math.min(page.height - 10, dragState.origY + dy));
+      setDragState((prev) => (prev ? { ...prev, curX: nextX, curY: nextY } : null));
+    };
+
+    const handleMouseUp = () => {
+      if (dragState.curX !== dragState.origX || dragState.curY !== dragState.origY) {
+        onMoveRegion(dragState.regionId, dragState.curX, dragState.curY);
+      }
+      setDragState(null);
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [dragState, zoom, page.width, page.height, onMoveRegion]);
 
   const commitEdit = (region: TextRegion) => {
     setEditingId(null);
@@ -130,34 +167,53 @@ export function DocumentCanvas({
               );
             }
 
+            const isDraggingThis = dragState?.regionId === region.id;
+            const posX = isDraggingThis ? dragState.curX : region.x;
+            const posY = isDraggingThis ? dragState.curY : region.y;
+
             return (
               <div
                 key={region.id}
+                onMouseDown={(e) => {
+                  if (isEditing || isAddingText || e.button !== 0) return;
+                  e.stopPropagation();
+                  onSelectRegion(region.id);
+                  setDragState({
+                    regionId: region.id,
+                    startMouseX: e.clientX,
+                    startMouseY: e.clientY,
+                    origX: region.x,
+                    origY: region.y,
+                    curX: region.x,
+                    curY: region.y,
+                  });
+                }}
                 onClick={(e) => {
                   e.stopPropagation();
                   onSelectRegion(region.id);
                 }}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
+                  setDragState(null);
                   onSelectRegion(region.id);
                   setEditingId(region.id);
                   setDraftText(region.edited_text);
                 }}
                 style={{
-                  left: (isModified || isEditing ? region.x - 2 : region.x) * zoom,
-                  top: (isModified || isEditing ? region.y - 2 : region.y) * zoom,
+                  left: (isModified || isEditing ? posX - 2 : posX) * zoom,
+                  top: (isModified || isEditing ? posY - 2 : posY) * zoom,
                   minWidth: (region.width + (isModified || isEditing ? 4 : 0)) * zoom,
                   height: (region.height + (isModified || isEditing ? 4 : 0)) * zoom,
                   backgroundColor:
                     isModified || isEditing ? region.bg_color : "transparent",
                 }}
-                className={`absolute flex items-center rounded-xs transition ${
+                className={`absolute flex items-center rounded-xs transition-shadow ${
                   isEditing
                     ? "z-20 ring-2 ring-[#9263de]"
                     : isSelected
-                    ? "z-10 border-2 border-[#00698f] bg-[#00698f]/10 ring-2 ring-[#9263de]/40"
+                    ? "z-10 cursor-move border-2 border-[#00698f] bg-[#00698f]/10 ring-2 ring-[#9263de]/40"
                     : isModified
-                    ? "border border-[#00698f] hover:ring-2 hover:ring-[#00698f]/30"
+                    ? "cursor-move border border-[#00698f] hover:ring-2 hover:ring-[#00698f]/30"
                     : "border border-transparent hover:border-[#00698f]/80 hover:bg-[#00698f]/10"
                 }`}
               >

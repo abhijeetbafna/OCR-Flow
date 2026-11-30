@@ -525,6 +525,7 @@ export default function App() {
             onUpdateRegionText={(id, text) =>
               handleUpdateRegion(id, { edited_text: text })
             }
+            onMoveRegion={(id, x, y) => handleUpdateRegion(id, { x, y })}
             onCreateRegionAt={handleCreateRegionAt}
           />
         ) : (

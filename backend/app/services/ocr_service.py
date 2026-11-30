@@ -166,14 +166,11 @@ def _estimate_font_style(
 
 
 def _preprocess_for_ocr(image_bgr: np.ndarray) -> Image.Image:
-    """Flatten uneven camera lighting and sharpen text before running Tesseract."""
+    """Enhance contrast and denoise scanned images before running Tesseract."""
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
-    # Estimate smooth background illumination and normalize to crisp white paper.
-    bg = cv2.GaussianBlur(gray, (51, 51), 0)
-    bg = np.maximum(bg, 1)
-    normalized = cv2.divide(gray, bg, scale=255)
-    clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8))
-    enhanced = clahe.apply(normalized)
+    denoised = cv2.fastNlMeansDenoising(gray, h=7, templateWindowSize=7, searchWindowSize=21)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    enhanced = clahe.apply(denoised)
     return Image.fromarray(enhanced)
 
 
@@ -191,7 +188,7 @@ def extract_text_regions(
     data = pytesseract.image_to_data(
         pil_for_ocr,
         output_type=pytesseract.Output.DICT,
-        config="--oem 3 --psm 3",
+        config="--oem 3 --psm 6",
     )
 
     lines: dict[tuple[int, int, int], list[dict[str, Any]]] = {}
@@ -202,8 +199,7 @@ def extract_text_regions(
         if not text:
             continue
         conf = float(data["conf"][i]) if str(data["conf"][i]) != "-1" else -1.0
-        # Keep all recognized tokens (conf >= 0), including short numbers & punctuation like 32, -, :.
-        if conf < 0:
+        if conf < 5:
             continue
 
         key = (
