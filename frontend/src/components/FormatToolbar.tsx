@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   AlignCenter,
   AlignLeft,
@@ -33,6 +34,16 @@ export function FormatToolbar({
   onChange,
   onRemoveCustom,
 }: FormatToolbarProps) {
+  const [fontSizeText, setFontSizeText] = useState<string>(
+    region ? String(region.font_size) : "16"
+  );
+
+  useEffect(() => {
+    if (region) {
+      setFontSizeText(String(region.font_size));
+    }
+  }, [region?.id, region?.font_size]);
+
   if (!region) {
     return (
       <aside className="flex w-72 shrink-0 flex-col border-l border-[#d3d3d3] bg-[#f5f5f5] p-4">
@@ -132,18 +143,25 @@ export function FormatToolbar({
             Font Size (px)
           </label>
           <input
-            type="number"
-            min={8}
-            max={160}
-            value={region.font_size}
-            onChange={(e) =>
-              onChange(region.id, {
-                font_size: Math.max(
-                  8,
-                  Math.min(160, Number(e.target.value) || 12)
-                ),
-              })
-            }
+            type="text"
+            inputMode="numeric"
+            value={fontSizeText}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/[^0-9]/g, "");
+              setFontSizeText(raw);
+              const parsed = Number(raw);
+              if (raw !== "" && parsed >= 6 && parsed <= 200) {
+                onChange(region.id, { font_size: parsed });
+              }
+            }}
+            onBlur={() => {
+              const parsed = Number(fontSizeText);
+              const clamped = Math.max(6, Math.min(200, parsed || region.font_size));
+              setFontSizeText(String(clamped));
+              if (clamped !== region.font_size) {
+                onChange(region.id, { font_size: clamped });
+              }
+            }}
             className="au-focus w-full rounded border-2 border-[#808080] bg-white px-2 py-1.5 text-xs text-[#313131]"
           />
         </div>

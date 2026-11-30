@@ -119,7 +119,11 @@ def get_reconstructed_preview(doc_id: str, page_number: int) -> FileResponse:
     regions = get_page_regions(doc_id, page_number)
     preview_path = RENDER_DIR / doc_id / f"preview_{page_number}.png"
     save_reconstructed_preview(str(img_path), regions, preview_path)
-    return FileResponse(preview_path, media_type="image/png")
+    return FileResponse(
+        preview_path,
+        media_type="image/png",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
 
 
 @app.post(

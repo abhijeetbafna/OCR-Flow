@@ -102,7 +102,11 @@ def _needs_reconstruction(region: dict[str, Any]) -> bool:
         return not region["is_deleted"] and bool(region["edited_text"].strip())
     if region["is_deleted"]:
         return True
-    return region["edited_text"] != region["original_text"]
+    return (
+        region["edited_text"] != region["original_text"]
+        or region["align"] != "left"
+        or region["font_family"] not in ("sans", "mono")
+    )
 
 
 def reconstruct_page_image(
@@ -124,7 +128,7 @@ def reconstruct_page_image(
     inpaint_targets = [
         r
         for r in regions
-        if not r["is_custom"] and (r["is_deleted"] or r["edited_text"] != r["original_text"])
+        if not r["is_custom"] and _needs_reconstruction(r)
     ]
 
     for r in inpaint_targets:
