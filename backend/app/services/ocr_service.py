@@ -111,11 +111,16 @@ def _sample_colors(
 
 
 def _estimate_font_style(
-    image_rgb: np.ndarray, x: int, y: int, w: int, h: int, line_text: str
+    image_rgb: np.ndarray,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    words: list[dict[str, Any]],
 ) -> tuple[str, str]:
     """
-    Heuristically estimate font family ('sans', 'serif', 'mono') and weight ('normal', 'bold')
-    from the ink stroke density, stroke thickness, and aspect ratio.
+    Heuristically estimate font family ('sans', 'mono') and weight ('normal', 'bold')
+    from ink stroke thickness and per-word character aspect ratio.
     """
     img_h, img_w = image_rgb.shape[:2]
     x0, y0 = max(0, x), max(0, y)
@@ -147,6 +152,15 @@ def _estimate_font_style(
         if (stroke_to_height >= 0.24 and ink_ratio >= 0.30) or ink_ratio >= 0.44
         else "normal"
     )
+
+    # Per-word monospace check (immune to inter-column or multi-space gaps).
+    word_ratios = [
+        (wd["w"] / len(wd["text"])) / max(1, wd["h"])
+        for wd in words
+        if len(wd["text"]) >= 3 and wd["h"] >= 8
+    ]
+    if word_ratios and float(np.median(word_ratios)) >= 0.58 and ink_ratio < 0.28:
+        return "mono", font_weight
 
     return "sans", font_weight
 
@@ -237,12 +251,16 @@ def extract_text_regions(
 
         fg_hex, bg_hex = _sample_colors(image_rgb, x0, y0, width, height)
         font_family, font_weight = _estimate_font_style(
-            image_rgb, x0, y0, width, height, line_text
+            image_rgb, x0, y0, width, height, words
         )
-        # Approximate em-square font size: cap height is ~0.72*em, with descenders ~0.92*em.
+        # Use median alphanumeric word height so skewed lines or stray '_' don't inflate size.
+        alpha_heights = [
+            wd["h"] for wd in words if any(ch.isalnum() for ch in wd["text"])
+        ]
+        ref_height = int(round(float(np.median(alpha_heights)))) if alpha_heights else height
         has_descender = any(ch in "gjpqy" for ch in line_text)
-        scale_factor = 1.08 if has_descender else 1.38
-        estimated_font_size = max(10, min(140, int(round(height * scale_factor))))
+        scale_factor = 1.04 if has_descender else 1.24
+        estimated_font_size = max(10, min(140, int(round(ref_height * scale_factor))))
 
         regions.append(
             {
